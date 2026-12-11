@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Detectives | CSV Explorer</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #111c2e; --panel2: #17243a; --line: #2b3b54;
+      --text: #e8eef8; --muted: #a8b6ca; --blue: #60a5fa; --cyan: #22d3ee;
+      --green: #34d399; --red: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at top right, #172b49 0, var(--bg) 42%); color: var(--text); font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+    .wrap { max-width: 1440px; margin: auto; padding: 28px 22px 50px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:24px; }
+    .eyebrow { color: var(--cyan); font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+    h1 { margin:4px 0 3px; font-size:clamp(26px,4vw,38px); line-height:1.15; }
+    .sub { color:var(--muted); margin:0; }
+    .badge { border:1px solid #2563eb66; color:#bfdbfe; background:#1d4ed822; padding:8px 12px; border-radius:999px; font-size:12px; font-weight:700; }
+    .panel { background:linear-gradient(145deg, #142137, #101a2b); border:1px solid var(--line); border-radius:16px; padding:20px; box-shadow:0 12px 32px #0002; margin-bottom:18px; }
+    .upload { border:1.5px dashed #52739b; border-radius:13px; padding:24px; text-align:center; background:#0e1a2b; transition:.2s; }
+    .upload.drag { border-color:var(--cyan); background:#123044; }
+    .upload strong { display:block; font-size:17px; margin-bottom:4px; }
+    .upload p { color:var(--muted); margin:0 0 14px; }
+    input[type=file] { max-width:100%; color:var(--muted); }
+    .hint { font-size:12px; color:var(--muted); margin-top:10px; }
+    .status { margin-top:12px; min-height:22px; color:var(--green); font-size:13px; }
+    .status.error { color:var(--red); }
+    .cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:18px 0; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+    .card .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+    .card .value { font-size:27px; font-weight:800; margin-top:3px; color:#f8fafc; overflow-wrap:anywhere; }
+    .section-head { display:flex; justify-content:space-between; align-items:end; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+    h2 { font-size:19px; margin:0; }
+    .small { color:var(--muted); font-size:12px; }
+    .table-wrap { overflow:auto; border:1px solid var(--line); border-radius:12px; max-height:590px; }
+    table { width:100%; border-collapse:collapse; min-width:760px; }
+    th, td { text-align:left; padding:10px 12px; border-bottom:1px solid #26364d; vertical-align:top; }
+    th { position:sticky; top:0; z-index:1; background:#1b2a42; color:#cfe2ff; font-size:12px; white-space:nowrap; }
+    td { color:#e2e8f0; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; min-width:105px; max-width:380px; }
+    tr:hover td { background:#ffffff08; }
+    .type-pill { display:inline-block; padding:3px 8px; border-radius:999px; background:#1d4ed822; border:1px solid #3b82f655; color:#bfdbfe; font-size:12px; }
+    .controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    select, button { border:1px solid var(--line); border-radius:9px; padding:8px 11px; background:#0d192a; color:var(--text); }
+    button { cursor:pointer; font-weight:700; }
+    button:disabled { opacity:.4; cursor:not-allowed; }
+    button.primary { background:#2563eb; border-color:#3b82f6; }
+    .pagination { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; color:var(--muted); font-size:13px; }
+    .empty { text-align:center; color:var(--muted); padding:28px; }
+    footer { text-align:center; color:#8292a9; font-size:12px; margin-top:24px; }
+
+    .issue-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:14px 0; }
+    .issue-card { background:#0d192a; border:1px solid var(--line); border-radius:11px; padding:13px; }
+    .issue-card .n { font-size:23px; font-weight:800; }
+    .issue-card .t { color:var(--muted); font-size:12px; }
+    .form-row { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin:12px 0; }
+    .form-row label { color:var(--muted); font-size:12px; display:flex; flex-direction:column; gap:4px; }
+    .form-row input, .form-row select { min-width:145px; max-width:100%; }
+    .action-row { display:flex; gap:9px; flex-wrap:wrap; margin:12px 0; }
+    .warning { color:#fbbf24; font-size:12px; }
+    .success { color:var(--green); font-size:13px; }
+    .issue-table td { max-width:280px; }
+    .check { width:16px; min-width:16px; }
+    @media(max-width:850px) { .issue-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:480px) { .issue-grid { grid-template-columns:1fr 1fr; } }
+    @media(max-width:700px) { .wrap{padding:18px 12px 35px}.cards{grid-template-columns:1fr}.panel{padding:14px}.card .value{font-size:24px}.chart-grid{grid-template-columns:1fr!important} }
+    canvas { display:block; max-width:100%; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">Terra Galactic Federation · Data Detectives</div>
+        <h1>CSV Explorer</h1>
+        <p class="sub">T1–T6 · Explore, clean, analyse, visualise, and export CSV data.</p>
+      </div>
+      <div class="badge">Reusable analysis tool · Stages 1–6</div>
+    </header>
+
+    <section class="panel">
+      <div class="upload" id="dropZone">
+        <strong>Upload a CSV dataset</strong>
+        <p>Choose a file or drag it into this area. Your file is processed in this browser.</p>
+        <input id="csvFile" type="file" accept=".csv,text/csv" />
+        <div class="hint">The original file is not modified or uploaded to a server. CSV parsing uses PapaParse from a CDN, so an internet connection is needed to load the parser.</div>
+        <div id="status" class="status" role="status">Waiting for a CSV file.</div>
+      </div>
+    </section>
+
+    <section id="overview" hidden>
+      <div class="cards">
+        <div class="card"><div class="label">Dataset</div><div class="value" id="fileName">—</div></div>
+        <div class="card"><div class="label">Data rows</div><div class="value" id="rowCount">0</div></div>
+        <div class="card"><div class="label">Columns</div><div class="value" id="columnCount">0</div></div>
+      </div>
+
+      <section class="panel">
+        <div class="section-head">
+          <div><h2>Suggested data types</h2><div class="small">Suggestions are inferred from the values and column headings; review them before using the data.</div></div>
+          <span class="small" id="typeNote"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Column</th><th>Suggested type</th><th>Non-empty values</th><th>Empty values</th></tr></thead>
+            <tbody id="typeBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <div><h2>Dataset records</h2><div class="small">Search, sort and filter records. Long descriptions and notes remain fully available.</div></div>
+          <div class="controls">
+            <label class="small" for="pageSize">Rows per page</label>
+            <select id="pageSize"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+          </div>
+        </div>
+        <div class="controls" style="margin:12px 0; align-items:end">
+          <label class="small">Search all columns<br><input id="searchInput" type="search" placeholder="Search any field…" style="min-width:220px; margin-top:4px"></label>
+          <label class="small">Sort by<br><select id="sortColumn" style="margin-top:4px; min-width:160px"><option value="">No sorting</option></select></label>
+          <label class="small">Order<br><select id="sortDirection" style="margin-top:4px"><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
+          <label class="small">Filter column<br><select id="filterColumn" style="margin-top:4px; min-width:160px"><option value="">No filter</option></select></label>
+          <label class="small">Match<br><select id="filterMode" style="margin-top:4px"><option value="contains">Contains</option><option value="equals">Exactly equals</option><option value="empty">Is empty</option><option value="notempty">Is not empty</option></select></label>
+          <label class="small">Filter value<br><input id="filterValue" type="text" placeholder="Enter value…" style="margin-top:4px; min-width:150px"></label>
+          <button id="clearControls" type="button">Clear</button>
+        </div>
+        <div class="small" id="resultCount" style="margin-bottom:10px">No dataset loaded.</div>
+        <div class="table-wrap" id="recordTableWrap">
+          <table id="recordTable"><thead id="recordHead"></thead><tbody id="recordBody"></tbody></table>
+        </div>
+        <div class="pagination">
+          <span id="pageInfo">Page 0 of 0</span>
+          <div class="controls">
+            <button id="prevBtn" type="button">Previous</button>
+            <button id="nextBtn" class="primary" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="cleaningPanel">
+        <div class="section-head">
+          <div><h2>T3 · Data quality and cleaning</h2><div class="small">Review potential issues, preview corrections, then apply only the changes you approve. The uploaded source remains untouched.</div></div>
+          <span class="badge">Review before applying</span>
+        </div>
+        <div class="issue-grid">
+          <div class="issue-card"><div class="n" id="duplicateCount">0</div><div class="t">Exact duplicate rows</div></div>
+          <div class="issue-card"><div class="n" id="missingCount">0</div><div class="t">Missing cells</div></div>
+          <div class="issue-card"><div class="n" id="invalidCount">0</div><div class="t">Invalid values (rule-based)</div></div>
+          <div class="issue-card"><div class="n" id="conflictCount">0</div><div class="t">Conflicting ID groups</div></div>
+        </div>
+        <p class="warning">Important: repeated IDs are not automatically errors. A conflict is flagged when the same ID appears on rows with different other values. Confirm the dataset's rules before changing or deleting records.</p>
+        <div class="section-head"><div><h2>Validation rules</h2><div class="small">Choose a column and a rule. These rules are user-defined; the tool does not assume that every negative number or repeated ID is wrong.</div></div></div>
+        <div class="form-row">
+          <label>Column<select id="ruleColumn"></select></label>
+          <label>Rule<select id="ruleType"><option value="required">Must not be empty</option><option value="number">Must be numeric</option><option value="date">Must be a recognisable date</option><option value="nonnegative">Must be zero or greater</option></select></label>
+          <button id="addRuleBtn" class="primary" type="button">Add validation rule</button>
+          <button id="scanBtn" type="button">Run checks</button>
+        </div>
+        <div id="rulesList" class="small">No custom validation rules added.</div>
+        <div class="section-head" style="margin-top:20px"><div><h2>Manual correction</h2><div class="small">Create a proposed cell edit. It will not change the working data until you apply it.</div></div></div>
+        <div class="form-row">
+          <label>Record number<select id="editRow"></select></label>
+          <label>Column<select id="editColumn"></select></label>
+          <label>New value<input id="editValue" type="text" placeholder="Enter corrected value"></label>
+          <button id="previewEditBtn" type="button">Preview edit</button>
+        </div>
+        <div class="section-head"><div><h2>Proposed changes</h2><div class="small">Whitespace trimming is offered as a conservative automatic rule. Review each proposal.</div></div></div>
+        <div class="action-row">
+          <button id="proposeTrimBtn" type="button">Propose trim whitespace</button>
+          <button id="proposeDuplicateBtn" type="button">Propose removing exact duplicates</button>
+          <button id="applySelectedBtn" class="primary" type="button" disabled>Apply selected changes</button>
+          <button id="clearPendingBtn" type="button">Clear proposals</button>
+        </div>
+        <div id="pendingSummary" class="small">No proposed changes.</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table class="issue-table"><thead><tr><th>Select</th><th>Record</th><th>Column / Action</th><th>Original value</th><th>Proposed value</th><th>Method</th><th>Reason</th></tr></thead><tbody id="pendingBody"><tr><td colspan="7" class="empty">No proposals to review.</td></tr></tbody></table>
+        </div>
+        <div class="section-head" style="margin-top:20px"><div><h2>Change history</h2><div class="small">Applied changes only. Keep this log with the cleaned CSV when you implement T6.</div></div></div>
+        <div class="small" id="changeCount">0 changes applied.</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table><thead><tr><th>Record</th><th>Column / Action</th><th>Original value</th><th>New value</th><th>Method</th><th>Reason</th></tr></thead><tbody id="changeBody"><tr><td colspan="6" class="empty">No changes applied.</td></tr></tbody></table>
+        </div>
+      </section>
+
+      <section class="panel" id="statisticsPanel">
+        <div class="section-head">
+          <div><h2>T4 · Descriptive statistics</h2><div class="small">Choose a numeric column to calculate count, total, mean, median, mode, minimum, maximum, range, and population standard deviation.</div></div>
+          <span class="badge">Calculated from working data</span>
+        </div>
+        <div class="form-row">
+          <label>Numeric column<select id="statsColumn"></select></label>
+          <button id="calculateStatsBtn" class="primary" type="button">Calculate statistics</button>
+        </div>
+        <div id="statsMessage" class="small">Load a CSV and select a numeric column.</div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table><thead><tr><th>Statistic</th><th>Result</th><th>Meaning</th></tr></thead><tbody id="statsBody"><tr><td colspan="3" class="empty">No calculation yet.</td></tr></tbody></table>
+        </div>
+        <p class="hint">Blank and non-numeric cells are excluded from numeric calculations. Count means the number of valid numeric observations. Population standard deviation divides by N. If there are multiple modes, all are shown; if every value occurs once, the mode is reported as no mode.</p>
+      </section>
+
+      <section class="panel" id="outlierPanel">
+        <div class="section-head">
+          <div><h2>T5 · Charts and IQR outlier analysis</h2><div class="small">Quartiles use the inclusive method (linear interpolation at (n−1) × p). Fences are calculated from the full valid numeric series and reused for the comparison.</div></div>
+          <span class="badge">1.5 × IQR fences</span>
+        </div>
+        <div class="form-row">
+          <label>Numeric column<select id="outlierColumn"></select></label>
+          <button id="analyseOutliersBtn" class="primary" type="button">Analyse and draw charts</button>
+        </div>
+        <div id="outlierMessage" class="small">Select a numeric column to calculate Q1, Q3, IQR, lower/upper fences, and flagged observations.</div>
+        <div class="cards">
+          <div class="card"><div class="label">Outlier observations</div><div class="value" id="outlierCount">—</div></div>
+          <div class="card"><div class="label">Lower fence</div><div class="value" id="lowerFence">—</div></div>
+          <div class="card"><div class="label">Upper fence</div><div class="value" id="upperFence">—</div></div>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Measure</th><th>All valid values</th><th>Without flagged outliers</th></tr></thead><tbody id="comparisonBody"><tr><td colspan="3" class="empty">No outlier analysis yet.</td></tr></tbody></table>
+        </div>
+        <div class="chart-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px">
+          <div class="card"><h3>Value distribution</h3><canvas id="histogramCanvas" height="260" style="width:100%;height:260px"></canvas></div>
+          <div class="card"><h3>Box-and-whisker view</h3><canvas id="boxCanvas" height="260" style="width:100%;height:260px"></canvas></div>
+        </div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table><thead><tr><th>Record number</th><th>Value</th><th>Classification</th></tr></thead><tbody id="outlierRows"><tr><td colspan="3" class="empty">No outlier rows yet.</td></tr></tbody></table>
+        </div>
+        <p class="hint">An IQR flag is a statistical signal, not proof of an error. Check the record context and source before changing any value. The comparison uses the original full-series fences for both columns; fences are not recalculated after excluding outliers.</p>
+      </section>
+
+      <section class="panel" id="exportPanel">
+        <div class="section-head">
+          <div><h2>T6 · Export cleaned data and change log</h2><div class="small">Export a working copy with unique exact rows and a separate audit log. The uploaded original is never overwritten.</div></div>
+          <span class="badge">CSV + audit trail</span>
+        </div>
+        <div class="form-row">
+          <label><span>Duplicate handling</span><select id="exportDuplicateMode"><option value="remove" selected>Remove exact duplicate rows</option><option value="keep">Keep all rows</option></select></label>
+          <button id="exportCleanBtn" class="primary" type="button">Export cleaned CSV</button>
+          <button id="exportLogBtn" type="button">Export change log</button>
+          <button id="exportBothBtn" type="button">Export both files</button>
+        </div>
+        <div id="exportMessage" class="small">The cleaned export is created from the current working copy, including changes you have applied in T3.</div>
+        <p class="hint">The audit log includes approved T3 edits/removals and any exact duplicate rows removed during export, with original/new values, method, and reason. Export-time duplicate removal does not modify the working data shown on screen.</p>
+      </section>
+    </section>
+    <footer>Data Detectives · T1–T6 analysis workspace · Original upload remains unchanged</footer>
+  </main>
+
+<script>
+(() => {
+  const fileInput = document.getElementById('csvFile');
+  const dropZone = document.getElementById('dropZone');
+  const statusEl = document.getElementById('status');
+  const overview = document.getElementById('overview');
+  const pageSizeEl = document.getElementById('pageSize');
+  let lastOutlierAnalysis = null;
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  let headers = [];
+  let records = [];
+  let originalRecords = [];
+  let pendingChanges = [];
+  let changeLog = [];
+  let validationRules = [];
+  let filteredRecords = [];
+  let currentPage = 0;
+  let pageSize = 25;
+
+  function setStatus(message, isError=false) {
+    statusEl.textContent = message;
+    statusEl.className = isError ? 'status error' : 'status';
+  }
+
+  function isBlank(value) {
+    return value === null || value === undefined || String(value).trim() === '';
+  }
+
+  function isNumeric(value) {
+    if (isBlank(value)) return false;
+    const normalized = String(value).trim().replace(/,/g, '');
+    return normalized !== '' && Number.isFinite(Number(normalized));
+  }
+
+  function isDateValue(value) {
+    if (isBlank(value)) return false;
+    const s = String(value).trim();
+    // Require a recognisable date pattern to avoid classifying ordinary numbers as dates.
+    const hasDatePattern = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(s) ||
+      /^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}$/.test(s) ||
+      /^\d{4}-\d{2}-\d{2}T/.test(s);
+    return hasDatePattern && !Number.isNaN(Date.parse(s));
+  }
+
+  function suggestType(column, values) {
+    const nonEmpty = values.filter(v => !isBlank(v));
+    if (!nonEmpty.length) return 'Unknown (all empty)';
+    const name = String(column).toLowerCase();
+
+    // IDs and codes should remain text, even when their values look numeric.
+    if (/(^id$|_id$|id$|code|postal|zip|phone|account|reference|transaction)/i.test(name)) return 'Text (identifier/code)';
+    if (nonEmpty.every(isDateValue)) return 'Date';
+    if (nonEmpty.every(v => /^(true|false|yes|no)$/i.test(String(v).trim()))) return 'Boolean';
+    if (nonEmpty.every(isNumeric)) return 'Number';
+    return 'Text';
+  }
+
+  function renderTypes() {
+    const body = document.getElementById('typeBody');
+    body.replaceChildren();
+    headers.forEach((header, index) => {
+      const values = records.map(row => row[index] ?? '');
+      const emptyCount = values.filter(isBlank).length;
+      const tr = document.createElement('tr');
+      const cells = [
+        header,
+        suggestType(header, values),
+        String(values.length - emptyCount),
+        String(emptyCount)
+      ];
+      cells.forEach((value, i) => {
+        const td = document.createElement('td');
+        if (i === 1) {
+          const pill = document.createElement('span');
+          pill.className = 'type-pill';
+          pill.textContent = value;
+          td.appendChild(pill);
+        } else {
+          td.textContent = value;
+        }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    document.getElementById('typeNote').textContent = `${headers.length} columns assessed`;
+  }
+
+  function renderRecordHeader() {
+    const head = document.getElementById('recordHead');
+    head.replaceChildren();
+    const tr = document.createElement('tr');
+    headers.forEach(header => {
+      const th = document.createElement('th');
+      th.textContent = header;
+      tr.appendChild(th);
+    });
+    head.appendChild(tr);
+  }
+
+  function populateColumnControls() {
+    ['sortColumn', 'filterColumn'].forEach(id => {
+      const select = document.getElementById(id);
+      const firstLabel = id === 'sortColumn' ? 'No sorting' : 'No filter';
+      select.replaceChildren(new Option(firstLabel, ''));
+      headers.forEach((header, index) => select.add(new Option(header, String(index))));
+    });
+  }
+
+  function applyView() {
+    const search = document.getElementById('searchInput').value.trim().toLocaleLowerCase();
+    const filterColumn = document.getElementById('filterColumn').value;
+    const filterMode = document.getElementById('filterMode').value;
+    const filterValue = document.getElementById('filterValue').value.trim().toLocaleLowerCase();
+
+    filteredRecords = records.filter(row => {
+      const matchesSearch = !search || row.some(value => String(value ?? '').toLocaleLowerCase().includes(search));
+      if (!matchesSearch) return false;
+      if (filterColumn === '') return true;
+      const value = String(row[Number(filterColumn)] ?? '').trim();
+      if (filterMode === 'empty') return value === '';
+      if (filterMode === 'notempty') return value !== '';
+      if (!filterValue) return true;
+      return filterMode === 'equals'
+        ? value.toLocaleLowerCase() === filterValue
+        : value.toLocaleLowerCase().includes(filterValue);
+    });
+
+    const sortColumn = document.getElementById('sortColumn').value;
+    if (sortColumn !== '') {
+      const index = Number(sortColumn);
+      const direction = document.getElementById('sortDirection').value === 'desc' ? -1 : 1;
+      filteredRecords.sort((a, b) => {
+        const av = String(a[index] ?? '').trim();
+        const bv = String(b[index] ?? '').trim();
+        if (av === '' && bv !== '') return 1;
+        if (bv === '' && av !== '') return -1;
+        if (isNumeric(av) && isNumeric(bv)) return (Number(av.replace(/,/g, '')) - Number(bv.replace(/,/g, ''))) * direction;
+        const ad = Date.parse(av), bd = Date.parse(bv);
+        if (isDateValue(av) && isDateValue(bv)) return (ad - bd) * direction;
+        return av.localeCompare(bv, undefined, {numeric:true, sensitivity:'base'}) * direction;
+      });
+    }
+    currentPage = 0;
+    renderRecords();
+  }
+
+  function renderRecords() {
+    const body = document.getElementById('recordBody');
+    body.replaceChildren();
+    const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+    currentPage = Math.min(currentPage, totalPages - 1);
+    const start = currentPage * pageSize;
+    const pageRows = filteredRecords.slice(start, start + pageSize);
+
+    pageRows.forEach(row => {
+      const tr = document.createElement('tr');
+      headers.forEach((_, index) => {
+        const td = document.createElement('td');
+        const value = row[index] ?? '';
+        td.textContent = value === '' ? '—' : String(value);
+        td.title = String(value);
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+
+    document.getElementById('pageInfo').textContent =
+      `Showing ${filteredRecords.length ? start + 1 : 0}–${Math.min(start + pageRows.length, filteredRecords.length)} of ${filteredRecords.length} matching records · Page ${currentPage + 1} of ${totalPages}`;
+    document.getElementById('resultCount').textContent = `${filteredRecords.length.toLocaleString()} of ${records.length.toLocaleString()} records match the current search and filter.`;
+    prevBtn.disabled = currentPage === 0;
+    nextBtn.disabled = currentPage >= totalPages - 1;
+  }
+
+
+  function makeOption(select, label, value) {
+    select.add(new Option(label, value));
+  }
+
+  function refreshCleaningControls() {
+    const ids = ['ruleColumn', 'editColumn'];
+    ids.forEach(id => {
+      const select = document.getElementById(id);
+      select.replaceChildren();
+      headers.forEach((h, i) => makeOption(select, h, String(i)));
+    });
+    const rowSelect = document.getElementById('editRow');
+    rowSelect.replaceChildren();
+    records.forEach((_, i) => makeOption(rowSelect, `Record ${i + 1}`, String(i)));
+    renderRules();
+    renderPending();
+    runQualityChecks();
+  }
+
+  function duplicateGroups(data) {
+    const seen = new Map(), groups = [];
+    data.forEach((row, index) => {
+      const key = JSON.stringify(row);
+      if (seen.has(key)) {
+        let group = groups.find(g => g.key === key);
+        if (!group) {
+          group = { key, rows: [seen.get(key) + 1] };
+          groups.push(group);
+        }
+        group.rows.push(index + 1);
+      } else seen.set(key, index);
+    });
+    return groups;
+  }
+
+  function conflictGroups(data) {
+    const idColumns = headers.map((h, i) => ({h, i})).filter(x => /(^id$|id$|identifier|code$)/i.test(x.h));
+    const groups = [];
+    idColumns.forEach(({h, i}) => {
+      const map = new Map();
+      data.forEach((row, rowIndex) => {
+        const id = String(row[i] ?? '').trim();
+        if (!id) return;
+        if (!map.has(id)) map.set(id, []);
+        map.get(id).push({rowIndex, row});
+      });
+      map.forEach((items, id) => {
+        if (items.length > 1) {
+          const variants = new Set(items.map(x => JSON.stringify(x.row.filter((_, col) => col !== i))));
+          if (variants.size > 1) groups.push({column: h, id, rows: items.map(x => x.rowIndex + 1)});
+        }
+      });
+    });
+    return groups;
+  }
+
+  function valueMatchesRule(value, type) {
+    const v = String(value ?? '').trim();
+    if (type === 'required') return v !== '';
+    if (type === 'number') return v !== '' && Number.isFinite(Number(v.replace(/,/g, '')));
+    if (type === 'nonnegative') return v !== '' && Number.isFinite(Number(v.replace(/,/g, ''))) && Number(v.replace(/,/g, '')) >= 0;
+    if (type === 'date') return isDateValue(v);
+    return true;
+  }
+
+  function runQualityChecks() {
+    if (!headers.length) return;
+    const duplicates = duplicateGroups(records);
+    const missing = records.reduce((sum, row) => sum + headers.reduce((n, _, i) => n + (isBlank(row[i]) ? 1 : 0), 0), 0);
+    let invalid = 0;
+    validationRules.forEach(rule => records.forEach(row => {
+      if (!valueMatchesRule(row[rule.column], rule.type)) invalid++;
+    }));
+    const conflicts = conflictGroups(records);
+    document.getElementById('duplicateCount').textContent = duplicates.reduce((n, g) => n + g.rows.length - 1, 0);
+    document.getElementById('missingCount').textContent = missing.toLocaleString();
+    document.getElementById('invalidCount').textContent = invalid.toLocaleString();
+    document.getElementById('conflictCount').textContent = conflicts.length.toLocaleString();
+  }
+
+  function renderRules() {
+    const el = document.getElementById('rulesList');
+    if (!validationRules.length) { el.textContent = 'No custom validation rules added.'; return; }
+    el.replaceChildren();
+    validationRules.forEach((r, index) => {
+      const span = document.createElement('span');
+      span.className = 'type-pill';
+      span.style.marginRight = '6px';
+      span.textContent = `${headers[r.column]}: ${r.type}`;
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove rule';
+      remove.style.marginLeft = '5px'; remove.addEventListener('click', () => {
+        validationRules.splice(index, 1); renderRules(); runQualityChecks();
+      });
+      span.appendChild(remove); el.appendChild(span);
+    });
+  }
+
+  function addPending(change) {
+    pendingChanges.push({...change, selected:true});
+    renderPending();
+  }
+
+  function renderPending() {
+    const body = document.getElementById('pendingBody');
+    body.replaceChildren();
+    if (!pendingChanges.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td');
+      td.colSpan = 7; td.className = 'empty'; td.textContent = 'No proposals to review.'; tr.appendChild(td); body.appendChild(tr);
+    } else {
+      pendingChanges.forEach((c, index) => {
+        const tr = document.createElement('tr');
+        const checkTd = document.createElement('td');
+        const check = document.createElement('input'); check.type = 'checkbox'; check.className = 'check'; check.checked = c.selected;
+        check.addEventListener('change', () => { c.selected = check.checked; updatePendingSummary(); });
+        checkTd.appendChild(check); tr.appendChild(checkTd);
+        [String(c.row + 1), c.action || headers[c.column], c.oldValue, c.newValue, c.method, c.reason].forEach(v => {
+          const td = document.createElement('td'); td.textContent = v ?? ''; tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+    document.getElementById('applySelectedBtn').disabled = !pendingChanges.some(c => c.selected);
+    updatePendingSummary();
+  }
+
+  function updatePendingSummary() {
+    const selected = pendingChanges.filter(c => c.selected).length;
+    document.getElementById('pendingSummary').textContent = `${pendingChanges.length} proposed change(s); ${selected} selected for application.`;
+    document.getElementById('applySelectedBtn').disabled = selected === 0;
+  }
+
+  function renderChangeLog() {
+    const body = document.getElementById('changeBody');
+    body.replaceChildren();
+    if (!changeLog.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td');
+      td.colSpan = 6; td.className = 'empty'; td.textContent = 'No changes applied.'; tr.appendChild(td); body.appendChild(tr);
+    } else changeLog.forEach(c => {
+      const tr = document.createElement('tr');
+      [String(c.row + 1), c.action || headers[c.column], c.oldValue, c.newValue, c.method, c.reason].forEach(v => {
+        const td = document.createElement('td'); td.textContent = v ?? ''; tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    document.getElementById('changeCount').textContent = `${changeLog.length} change(s) applied.`;
+  }
+
+  function proposeExactDuplicates() {
+    const groups = duplicateGroups(records);
+    let count = 0;
+    groups.forEach(group => {
+      // Keep the first occurrence; propose removing each later identical row.
+      group.rows.slice(1).forEach(rowNumber => {
+        const rowIndex = rowNumber - 1;
+        addPending({
+          row: rowIndex, column: -1, action: 'Remove duplicate row',
+          oldValue: JSON.stringify(records[rowIndex]), newValue: '(row removed)',
+          method: 'Automatic proposal',
+          reason: `Exact duplicate of record ${group.rows[0]}; review before removal.`,
+          kind: 'removeRow'
+        });
+        count++;
+      });
+    });
+    if (!count) document.getElementById('pendingSummary').textContent = 'No exact duplicate rows found to propose.';
+  }
+
+  function proposeTrimWhitespace() {
+    let count = 0;
+    records.forEach((row, rowIndex) => row.forEach((value, column) => {
+      if (typeof value === 'string' && value !== value.trim()) {
+        addPending({
+          row: rowIndex, column, oldValue: value, newValue: value.trim(),
+          method: 'Automatic rule', reason: 'Remove leading and trailing whitespace.',
+          kind: 'edit'
+        });
+        count++;
+      }
+    }));
+    if (!count) document.getElementById('pendingSummary').textContent = 'No leading or trailing whitespace found.';
+  }
+
+  function applyPending() {
+    const chosen = pendingChanges.filter(c => c.selected);
+    if (!chosen.length) return;
+    if (!confirm(`Apply ${chosen.length} selected change(s) to the working dataset? The original uploaded file will remain unchanged.`)) return;
+    // Remove rows from highest index to lowest so indices remain valid.
+    const removals = chosen.filter(c => c.kind === 'removeRow').sort((a,b) => b.row - a.row);
+    const edits = chosen.filter(c => c.kind !== 'removeRow');
+    edits.forEach(c => {
+      const oldValue = records[c.row]?.[c.column] ?? '';
+      if (!records[c.row]) return;
+      records[c.row][c.column] = c.newValue;
+      changeLog.push({...c, oldValue, method: c.method});
+    });
+    removals.forEach(c => {
+      if (records[c.row]) {
+        records.splice(c.row, 1);
+        changeLog.push({...c, method: c.method});
+      }
+    });
+    pendingChanges = pendingChanges.filter(c => !c.selected);
+    document.getElementById('rowCount').textContent = records.length.toLocaleString();
+    populateColumnControls();
+    applyView();
+    renderTypes();
+    refreshCleaningControls();
+    renderChangeLog();
+    refreshNumericSelectors();
+    document.getElementById('statsBody').innerHTML = '<tr><td colspan="3" class="empty">Recalculate after data changes.</td></tr>';
+    document.getElementById('comparisonBody').innerHTML = '<tr><td colspan="3" class="empty">Re-run outlier analysis after data changes.</td></tr>';
+    setStatus(`${chosen.length} approved change(s) applied to the working copy. Original file remains unchanged.`);
+  }
+
+
+  function numericValues(column) {
+    return records.map((row, rowIndex) => {
+      const raw = String(row[column] ?? '').trim();
+      if (!raw) return null;
+      const value = Number(raw.replace(/,/g, ''));
+      return Number.isFinite(value) ? {value, rowIndex} : null;
+    }).filter(Boolean);
+  }
+
+  function percentileInclusive(sorted, p) {
+    if (!sorted.length) return NaN;
+    if (sorted.length === 1) return sorted[0];
+    const position = (sorted.length - 1) * p;
+    const lower = Math.floor(position), upper = Math.ceil(position);
+    if (lower === upper) return sorted[lower];
+    return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
+  }
+
+  function descriptiveStats(values) {
+    const arr = values.slice().sort((a,b) => a-b);
+    const n = arr.length;
+    if (!n) return {count:0,total:NaN,mean:NaN,median:NaN,mode:[],min:NaN,max:NaN,range:NaN,popStd:NaN};
+    const total = arr.reduce((a,b) => a+b, 0);
+    const mean = total / n;
+    const freq = new Map();
+    arr.forEach(v => freq.set(v, (freq.get(v) || 0) + 1));
+    const maxFreq = Math.max(...freq.values());
+    const modes = maxFreq > 1 ? [...freq].filter(([,f]) => f === maxFreq).map(([v]) => v) : [];
+    const median = n % 2 ? arr[(n-1)/2] : (arr[n/2-1] + arr[n/2]) / 2;
+    const variance = arr.reduce((sum,v) => sum + (v-mean) ** 2, 0) / n;
+    return {count:n,total,mean,median,mode:modes,min:arr[0],max:arr[n-1],range:arr[n-1]-arr[0],popStd:Math.sqrt(variance)};
+  }
+
+  function fmt(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+    return value.toLocaleString(undefined, {maximumFractionDigits:4});
+  }
+
+  function refreshNumericSelectors() {
+    ['statsColumn','outlierColumn'].forEach(id => {
+      const select = document.getElementById(id);
+      const previous = select.value;
+      select.replaceChildren();
+      const numericCols = headers.map((h,i) => ({h,i,valid:numericValues(i).length}))
+        .filter(x => x.valid > 0);
+      if (!numericCols.length) {
+        select.add(new Option('No numeric columns detected',''));
+        return;
+      }
+      numericCols.forEach(x => select.add(new Option(`${x.h} (${x.valid} numeric values)`, String(x.i))));
+      if (numericCols.some(x => String(x.i) === previous)) select.value = previous;
+    });
+  }
+
+  function renderStats() {
+    const column = document.getElementById('statsColumn').value;
+    const body = document.getElementById('statsBody');
+    body.replaceChildren();
+    if (column === '') {
+      body.innerHTML = '<tr><td colspan="3" class="empty">No numeric column selected.</td></tr>';
+      return;
+    }
+    const values = numericValues(Number(column)).map(x => x.value);
+    const st = descriptiveStats(values);
+    const rows = [
+      ['Count', st.count, 'Number of valid numeric observations'],
+      ['Total', fmt(st.total), 'Sum of all valid numeric observations'],
+      ['Mean', fmt(st.mean), 'Arithmetic average'],
+      ['Median', fmt(st.median), 'Middle value after sorting'],
+      ['Mode', st.mode.length ? st.mode.map(fmt).join(', ') : 'No mode', 'Most frequent value(s)'],
+      ['Minimum', fmt(st.min), 'Smallest valid numeric value'],
+      ['Maximum', fmt(st.max), 'Largest valid numeric value'],
+      ['Range', fmt(st.range), 'Maximum minus minimum'],
+      ['Population standard deviation', fmt(st.popStd), 'Population spread; variance divides by N']
+    ];
+    rows.forEach(([label,value,meaning]) => {
+      const tr = document.createElement('tr');
+      [label,String(value),meaning].forEach(v => { const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+    document.getElementById('statsMessage').textContent =
+      `${headers[Number(column)]}: ${st.count} valid numeric values; ${records.length-st.count} blank or non-numeric values excluded.`;
+  }
+
+  function drawHistogram(values) {
+    const canvas = document.getElementById('histogramCanvas');
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = Math.max(320, canvas.clientWidth * devicePixelRatio);
+    const h = canvas.height = 260 * devicePixelRatio;
+    ctx.clearRect(0,0,w,h); ctx.font = `${12*devicePixelRatio}px sans-serif`;
+    if (!values.length) return;
+    const min=Math.min(...values), max=Math.max(...values);
+    const bins = Math.min(12, Math.max(1, Math.ceil(Math.sqrt(values.length))));
+    const counts = Array(bins).fill(0);
+    values.forEach(v => {
+      const idx = max===min ? 0 : Math.min(bins-1, Math.floor((v-min)/(max-min)*bins));
+      counts[idx]++;
+    });
+    const left=42*devicePixelRatio, right=12*devicePixelRatio, top=16*devicePixelRatio, bottom=36*devicePixelRatio;
+    const plotW=w-left-right, plotH=h-top-bottom, peak=Math.max(...counts,1);
+    ctx.strokeStyle='#94a3b8'; ctx.fillStyle='#60a5fa';
+    ctx.beginPath(); ctx.moveTo(left,top); ctx.lineTo(left,top+plotH); ctx.lineTo(left+plotW,top+plotH); ctx.stroke();
+    const gap=3*devicePixelRatio, bw=plotW/bins;
+    counts.forEach((c,i) => {
+      const bh=c/peak*plotH;
+      ctx.fillRect(left+i*bw+gap/2,top+plotH-bh,bw-gap,bh);
+    });
+    ctx.fillStyle='#cbd5e1';
+    ctx.fillText(String(max===min?min:fmt(min)),left, h-10*devicePixelRatio);
+    ctx.fillText(fmt(max),Math.max(left+plotW-55*devicePixelRatio,left),h-10*devicePixelRatio);
+    ctx.fillText(`Frequency (max ${peak})`,left,12*devicePixelRatio);
+  }
+
+  function drawBoxPlot(sorted, q1, median, q3, lowerFence, upperFence, outliers) {
+    const canvas=document.getElementById('boxCanvas'), ctx=canvas.getContext('2d');
+    const w=canvas.width=Math.max(320,canvas.clientWidth*devicePixelRatio), h=canvas.height=260*devicePixelRatio;
+    ctx.clearRect(0,0,w,h);
+    if (!sorted.length) return;
+    const min=sorted[0], max=sorted[sorted.length-1], span=max-min || 1;
+    const x=v=>30*devicePixelRatio+(v-min)/span*(w-60*devicePixelRatio);
+    const y=125*devicePixelRatio, boxH=54*devicePixelRatio;
+    ctx.strokeStyle='#cbd5e1'; ctx.fillStyle='#60a5fa'; ctx.lineWidth=2*devicePixelRatio;
+    ctx.beginPath(); ctx.moveTo(x(min),y); ctx.lineTo(x(max),y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x(min),y-18*devicePixelRatio); ctx.lineTo(x(min),y+18*devicePixelRatio);
+    ctx.moveTo(x(max),y-18*devicePixelRatio); ctx.lineTo(x(max),y+18*devicePixelRatio); ctx.stroke();
+    ctx.fillRect(x(q1),y-boxH/2,x(q3)-x(q1),boxH);
+    ctx.strokeStyle='#f8fafc'; ctx.beginPath(); ctx.moveTo(x(median),y-boxH/2); ctx.lineTo(x(median),y+boxH/2); ctx.stroke();
+    ctx.fillStyle='#fb7185';
+    outliers.forEach(v=>{ctx.beginPath();ctx.arc(x(v),y,4*devicePixelRatio,0,Math.PI*2);ctx.fill();});
+    ctx.fillStyle='#cbd5e1'; ctx.font=`${11*devicePixelRatio}px sans-serif`;
+    ctx.fillText(fmt(min),x(min),y+48*devicePixelRatio);
+    ctx.fillText(fmt(q1),x(q1),y-42*devicePixelRatio);
+    ctx.fillText(fmt(median),x(median),y+65*devicePixelRatio);
+    ctx.fillText(fmt(q3),x(q3),y-42*devicePixelRatio);
+    ctx.fillText(fmt(max),Math.max(5,x(max)-35*devicePixelRatio),y+48*devicePixelRatio);
+    ctx.fillStyle='#fb7185'; ctx.fillText('Red dots = flagged outliers',20*devicePixelRatio,220*devicePixelRatio);
+    ctx.fillStyle='#cbd5e1'; ctx.fillText(`Fences: ${fmt(lowerFence)} to ${fmt(upperFence)}`,20*devicePixelRatio,240*devicePixelRatio);
+  }
+
+  function analyseOutliers() {
+    const column = document.getElementById('outlierColumn').value;
+    if (column === '') return;
+    const items = numericValues(Number(column));
+    const sorted = items.map(x=>x.value).sort((a,b)=>a-b);
+    if (!sorted.length) return;
+    const q1=percentileInclusive(sorted,.25), median=percentileInclusive(sorted,.5), q3=percentileInclusive(sorted,.75);
+    const iqr=q3-q1, lower=q1-1.5*iqr, upper=q3+1.5*iqr;
+    const flagged=items.filter(x=>x.value<lower || x.value>upper);
+    const allStats=descriptiveStats(items.map(x=>x.value));
+    const kept=items.filter(x=>x.value>=lower && x.value<=upper).map(x=>x.value);
+    const keptStats=descriptiveStats(kept);
+    lastOutlierAnalysis={column:Number(column),q1,median,q3,iqr,lower,upper,flagged,items};
+    document.getElementById('outlierCount').textContent=flagged.length.toLocaleString();
+    document.getElementById('lowerFence').textContent=fmt(lower);
+    document.getElementById('upperFence').textContent=fmt(upper);
+    document.getElementById('outlierMessage').textContent =
+      `${headers[Number(column)]}: Q1 ${fmt(q1)}, median ${fmt(median)}, Q3 ${fmt(q3)}, IQR ${fmt(iqr)}. Fences are fixed from all ${items.length} valid observations.`;
+    const body=document.getElementById('comparisonBody'); body.replaceChildren();
+    [['Count',allStats.count,keptStats.count],['Mean',fmt(allStats.mean),fmt(keptStats.mean)],
+     ['Median',fmt(allStats.median),fmt(keptStats.median)],['Minimum',fmt(allStats.min),fmt(keptStats.min)],
+     ['Maximum',fmt(allStats.max),fmt(keptStats.max)],['Range',fmt(allStats.range),fmt(keptStats.range)],
+     ['Population standard deviation',fmt(allStats.popStd),fmt(keptStats.popStd)]].forEach(row=>{
+       const tr=document.createElement('tr'); row.forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.appendChild(td);});body.appendChild(tr);
+     });
+    const outBody=document.getElementById('outlierRows'); outBody.replaceChildren();
+    if (!flagged.length) outBody.innerHTML='<tr><td colspan="3" class="empty">No observations fall outside the 1.5 × IQR fences.</td></tr>';
+    else flagged.forEach(x=>{
+      const tr=document.createElement('tr');
+      [String(x.rowIndex+1),fmt(x.value),x.value<lower?'Below lower fence':'Above upper fence'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+      outBody.appendChild(tr);
+    });
+    drawHistogram(items.map(x=>x.value));
+    drawBoxPlot(sorted,q1,median,q3,lower,upper,flagged.map(x=>x.value));
+  }
+
+  function csvEscape(value) {
+    const s=String(value ?? '');
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+  }
+
+  function downloadText(filename, content, mime='text/csv;charset=utf-8') {
+    const blob=new Blob(['\ufeff',content],{type:mime});
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
+  function buildExport() {
+    const mode=document.getElementById('exportDuplicateMode').value;
+    const seen=new Set(), output=[], exportLog=changeLog.map(c=>({
+      record:c.row+1, field:c.action || headers[c.column] || 'Row',
+      original:c.oldValue ?? '', newValue:c.newValue ?? '',
+      method:c.method || 'Analyst-approved change', reason:c.reason || ''
+    }));
+    records.forEach((row,index)=>{
+      const key=JSON.stringify(row);
+      if (mode==='remove' && seen.has(key)) {
+        exportLog.push({record:index+1,field:'Remove exact duplicate row',original:JSON.stringify(row),newValue:'(row excluded from export)',method:'Automatic export rule',reason:'Exact duplicate of an earlier row in the current working dataset; first occurrence retained.'});
+        return;
+      }
+      seen.add(key); output.push(row);
+    });
+    const csv=[headers,...output].map(row=>row.map(csvEscape).join(',')).join('\r\n');
+    const logHeaders=['Record number','Column / Action','Original value','New value','Method','Reason'];
+    const logCsv=[logHeaders,...exportLog.map(x=>[x.record,x.field,x.original,x.newValue,x.method,x.reason])].map(row=>row.map(csvEscape).join(',')).join('\r\n');
+    return {csv,logCsv,rows:output.length,removed:records.length-output.length,logCount:exportLog.length};
+  }
+
+  function exportClean() {
+    const x=buildExport();
+    downloadText('Resource_Allocation_Records_cleaned.csv',x.csv);
+    document.getElementById('exportMessage').textContent=`Cleaned CSV exported: ${x.rows} rows; ${x.removed} exact duplicate row(s) excluded from this export.`;
+  }
+  function exportLog() {
+    const x=buildExport();
+    downloadText('Resource_Allocation_Change_Log.csv',x.logCsv);
+    document.getElementById('exportMessage').textContent=`Change log exported with ${x.logCount} audit record(s).`;
+  }
+  function exportBoth() {
+    const x=buildExport();
+    downloadText('Resource_Allocation_Records_cleaned.csv',x.csv);
+    setTimeout(()=>downloadText('Resource_Allocation_Change_Log.csv',x.logCsv),250);
+    document.getElementById('exportMessage').textContent=`Both files exported. Cleaned rows: ${x.rows}; duplicate rows excluded: ${x.removed}; audit entries: ${x.logCount}.`;
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) && file.type !== 'text/csv') {
+      setStatus('Please select a CSV file.', true);
+      return;
+    }
+    if (typeof Papa === 'undefined') {
+      setStatus('The CSV parser could not load. Check your internet connection and refresh the page.', true);
+      return;
+    }
+    setStatus(`Reading ${file.name}…`);
+    Papa.parse(file, {
+      skipEmptyLines: 'greedy',
+      dynamicTyping: false,
+      complete: result => {
+        const data = result.data || [];
+        if (!data.length || !data[0].length) {
+          setStatus('The file appears to be empty or could not be parsed.', true);
+          overview.hidden = true;
+          return;
+        }
+        headers = data[0].map((h, i) => {
+          const label = String(h ?? '').trim();
+          return label || `Column_${i + 1}`;
+        });
+        records = data.slice(1)
+          .filter(row => row.some(value => !isBlank(value)))
+          .map(row => headers.map((_, i) => row[i] ?? ''));
+
+        // If a row contains extra values, retain them under generated column names.
+        const maxWidth = Math.max(headers.length, ...data.map(row => row.length));
+        while (headers.length < maxWidth) headers.push(`Extra_Column_${headers.length + 1}`);
+        records = data.slice(1)
+          .filter(row => row.some(value => !isBlank(value)))
+          .map(row => headers.map((_, i) => row[i] ?? ''));
+        originalRecords = records.map(row => row.slice());
+        pendingChanges = [];
+        changeLog = [];
+        validationRules = [];
+
+        if (result.errors?.length) {
+          setStatus(`Loaded with ${result.errors.length} parsing warning(s). Review the source CSV if values appear misaligned.`, true);
+        } else {
+          setStatus('CSV loaded successfully. The source file has not been changed.');
+        }
+        document.getElementById('fileName').textContent = file.name;
+        document.getElementById('rowCount').textContent = records.length.toLocaleString();
+        document.getElementById('columnCount').textContent = headers.length.toLocaleString();
+        overview.hidden = false;
+        currentPage = 0;
+        renderTypes();
+        renderRecordHeader();
+        populateColumnControls();
+        filteredRecords = records.slice();
+        renderRecords();
+        refreshCleaningControls();
+        renderChangeLog();
+        refreshNumericSelectors();
+        document.getElementById('statsBody').innerHTML = '<tr><td colspan="3" class="empty">Select a column and calculate.</td></tr>';
+        document.getElementById('comparisonBody').innerHTML = '<tr><td colspan="3" class="empty">Select a column and analyse.</td></tr>';
+        document.getElementById('outlierRows').innerHTML = '<tr><td colspan="3" class="empty">No outlier rows yet.</td></tr>';
+      },
+      error: error => {
+        setStatus(`Could not read the CSV: ${error.message}`, true);
+        overview.hidden = true;
+      }
+    });
+  }
+
+
+  document.getElementById('calculateStatsBtn').addEventListener('click', renderStats);
+  document.getElementById('analyseOutliersBtn').addEventListener('click', analyseOutliers);
+  document.getElementById('exportCleanBtn').addEventListener('click', exportClean);
+  document.getElementById('exportLogBtn').addEventListener('click', exportLog);
+  document.getElementById('exportBothBtn').addEventListener('click', exportBoth);
+
+  document.getElementById('addRuleBtn').addEventListener('click', () => {
+    const column = Number(document.getElementById('ruleColumn').value);
+    const type = document.getElementById('ruleType').value;
+    if (!Number.isInteger(column) || !headers[column]) return;
+    if (!validationRules.some(r => r.column === column && r.type === type)) validationRules.push({column, type});
+    renderRules(); runQualityChecks();
+  });
+  document.getElementById('scanBtn').addEventListener('click', () => {
+    runQualityChecks();
+    setStatus('Quality checks completed. Review the counts and any proposals before applying changes.');
+  });
+  document.getElementById('previewEditBtn').addEventListener('click', () => {
+    const row = Number(document.getElementById('editRow').value);
+    const column = Number(document.getElementById('editColumn').value);
+    const newValue = document.getElementById('editValue').value;
+    if (!records[row] || !headers[column]) return;
+    const oldValue = records[row][column] ?? '';
+    if (String(oldValue) === newValue) { alert('The proposed value is the same as the current value.'); return; }
+    addPending({row, column, oldValue, newValue, method:'Manual edit', reason:'Value entered by analyst; verify against an authoritative source.', kind:'edit'});
+  });
+  document.getElementById('proposeTrimBtn').addEventListener('click', proposeTrimWhitespace);
+  document.getElementById('proposeDuplicateBtn').addEventListener('click', proposeExactDuplicates);
+  document.getElementById('applySelectedBtn').addEventListener('click', applyPending);
+  document.getElementById('clearPendingBtn').addEventListener('click', () => { pendingChanges = []; renderPending(); });
+  fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+  pageSizeEl.addEventListener('change', () => {
+    pageSize = Number(pageSizeEl.value);
+    currentPage = 0;
+    renderRecords();
+  });
+  ['searchInput', 'sortColumn', 'sortDirection', 'filterColumn', 'filterMode', 'filterValue'].forEach(id => {
+    document.getElementById(id).addEventListener(id === 'searchInput' || id === 'filterValue' ? 'input' : 'change', applyView);
+  });
+  document.getElementById('clearControls').addEventListener('click', () => {
+    document.getElementById('searchInput').value = '';
+    document.getElementById('sortColumn').value = '';
+    document.getElementById('sortDirection').value = 'asc';
+    document.getElementById('filterColumn').value = '';
+    document.getElementById('filterMode').value = 'contains';
+    document.getElementById('filterValue').value = '';
+    applyView();
+  });
+  prevBtn.addEventListener('click', () => { currentPage--; renderRecords(); });
+  nextBtn.addEventListener('click', () => { currentPage++; renderRecords(); });
+
+  ['dragenter', 'dragover'].forEach(eventName => dropZone.addEventListener(eventName, e => {
+    e.preventDefault(); e.stopPropagation(); dropZone.classList.add('drag');
+  }));
+  ['dragleave', 'drop'].forEach(eventName => dropZone.addEventListener(eventName, e => {
+    e.preventDefault(); e.stopPropagation(); dropZone.classList.remove('drag');
+  }));
+  dropZone.addEventListener('drop', e => {
+    const file = e.dataTransfer.files?.[0];
+    if (file) loadFile(file);
+  });
+})();
+</script>
+</body>
+</html>
